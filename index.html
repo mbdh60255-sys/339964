@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>إدارة الطلاب</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body {
+      font-family: Tahoma, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 20px;
+    }
+    h1, h2 { text-align: center; }
+    .card {
+      background: white;
+      padding: 20px;
+      margin: 10px auto;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      max-width: 900px;
+    }
+    label { display: block; margin: 5px 0; }
+    input, select {
+      padding: 5px;
+      margin: 5px 0 10px;
+      width: 100%;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    button {
+      padding: 8px 15px;
+      border: none;
+      border-radius: 8px;
+      margin: 5px;
+      cursor: pointer;
+      font-weight: bold;
+      box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+    }
+    .blue { background: #3498db; color: white; }
+    .green { background: #27ae60; color: white; }
+    .yellow { background: #f1c40f; color: black; }
+    .brown { background: #8e5a2e; color: white; }
+    .red { background: #e74c3c; color: white; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 6px;
+      text-align: center;
+    }
+    #search {
+      width: 60%;
+      padding: 10px;
+      margin: 10px auto;
+      display: block;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<h1>موقع إدارة الطلاب</h1>
+
+<div id="loginCard" class="card">
+  <h2>تسجيل الدخول</h2>
+  <label>أدخل بريدك:</label>
+  <input type="email" id="emailInput">
+  <button class="blue" onclick="login()">دخول</button>
+</div>
+
+<div id="mainContent" class="hidden">
+
+  <div class="card">
+    <h2>إضافة طالب</h2>
+    <label>اسم الطالب:</label>
+    <input type="text" id="studentName">
+    <label>المستوى:</label>
+    <select id="level">
+      <option>تمهيدي</option>
+      <option>أول</option>
+      <option>ثاني</option>
+      <option>ثالث</option>
+    </select>
+    <label>المقرر:</label>
+    <select id="subject">
+      <option>سرد جزء</option>
+      <option>الاختبار الشهري</option>
+      <option>اختبار خمسة أجزاء</option>
+      <option>حديث العهد التراكمي</option>
+      <option>حديث العهد المتقن</option>
+    </select>
+    <label>من:</label>
+    <input type="text" id="from">
+    <label>إلى:</label>
+    <input type="text" id="to">
+    <label>الدرجة النهائية:</label>
+    <input type="number" id="finalScore" value="100">
+
+    <h3>إضافة خصم:</h3>
+    <div>
+      <button class="blue" onclick="addDeduction(0.5)">-0.5</button>
+      <button class="blue" onclick="addDeduction(1)">-1</button>
+      <button class="blue" onclick="addDeduction(2)">-2</button>
+      <button class="blue" onclick="addDeduction(5)">-5</button>
+    </div>
+    <div>
+      <button class="green" onclick="addPercentage(5)">-5%</button>
+      <button class="green" onclick="addPercentage(10)">-10%</button>
+      <button class="green" onclick="addPercentage(20)">-20%</button>
+      <button class="green" onclick="addPercentage(50)">-50%</button>
+    </div>
+    <p>الخصومات: <span id="deductionsList"></span></p>
+    <button class="yellow" onclick="calculate()">جمع</button>
+    <p>الدرجة المحصلة: <span id="calculatedScore"></span></p>
+
+    <label>النتيجة:</label>
+    <select id="result">
+      <option>ناجح</option>
+      <option>راسب</option>
+    </select>
+
+    <button class="green" onclick="addStudent()">إضافة طالب</button>
+  </div>
+
+  <input type="text" id="search" placeholder="ابحث بالاسم أو الدرجة..." onkeyup="searchStudents()">
+
+  <div id="tablesContainer"></div>
+
+  <div class="card">
+    <h2>إحصائيات الطلاب</h2>
+    <div id="stats"></div>
+    <button class="blue" onclick="downloadPDF()">تنزيل PDF</button>
+  </div>
+</div>
+
+<script>
+  const { jsPDF } = window.jspdf;
+  let students = JSON.parse(localStorage.getItem('students') || '[]');
+  let deductions = [];
+
+  function login() {
+    const email = document.getElementById('emailInput').value;
+    if (email) {
+      localStorage.setItem('userEmail', email);
+      document.getElementById('loginCard').classList.add('hidden');
+      document.getElementById('mainContent').classList.remove('hidden');
+      renderTables();
+      renderStats();
+    }
+  }
+  if (localStorage.getItem('userEmail')) {
+    document.getElementById('loginCard').classList.add('hidden');
+    document.getElementById('mainContent').classList.remove('hidden');
+    renderTables();
+    renderStats();
+  }
+
+  function addDeduction(val) {
+    deductions.push(`-${val}`);
+    document.getElementById('deductionsList').textContent = deductions.join(', ');
+  }
+  function addPercentage(p) {
+    deductions.push(`-${p}%`);
+    document.getElementById('deductionsList').textContent = deductions.join(', ');
+  }
+
+  function calculate() {
+    let score = parseFloat(document.getElementById('finalScore').value) || 100;
+    deductions.forEach(d => {
+      if (d.includes('%')) {
+        let perc = parseFloat(d.replace('%',''));
+        score -= (score * perc / 100);
+      } else {
+        score -= parseFloat(d);
+      }
+    });
+    document.getElementById('calculatedScore').textContent = score.toFixed(2);
+  }
+
+  function addStudent() {
+    const student = {
+      name: document.getElementById('studentName').value,
+      level: document.getElementById('level').value,
+      subject: document.getElementById('subject').value,
+      from: document.getElementById('from').value,
+      to: document.getElementById('to').value,
+      score: document.getElementById('calculatedScore').textContent || document.getElementById('finalScore').value,
+      result: document.getElementById('result').value
+    };
+    students.push(student);
+    localStorage.setItem('students', JSON.stringify(students));
+    deductions = [];
+    document.getElementById('deductionsList').textContent = '';
+    renderTables();
+    renderStats();
+  }
+
+  function renderTables() {
+    const container = document.getElementById('tablesContainer');
+    container.innerHTML = '';
+    const subjects = [...new Set(students.map(s => s.subject))];
+    subjects.forEach(subject => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<h3>${subject}</h3>
+      <table>
+        <tr>
+          <th>الاسم</th><th>المستوى</th><th>من</th><th>إلى</th><th>الدرجة</th><th>النتيجة</th><th>إجراءات</th>
+        </tr>
+        ${students.filter(s=>s.subject===subject).map((s,i)=>`
+        <tr>
+          <td>${s.name}</td>
+          <td>${s.level}</td>
+          <td>${s.from}</td>
+          <td>${s.to}</td>
+          <td>${s.score}</td>
+          <td>${s.result}</td>
+          <td><button class="red" onclick="deleteStudent(${i})">حذف</button></td>
+        </tr>`).join('')}
+      </table>`;
+      container.appendChild(card);
+    });
+  }
+
+  function deleteStudent(index) {
+    students.splice(index,1);
+    localStorage.setItem('students', JSON.stringify(students));
+    renderTables();
+    renderStats();
+  }
+
+  function searchStudents() {
+    const term = document.getElementById('search').value.toLowerCase();
+    document.querySelectorAll('#tablesContainer table tr').forEach((row,i)=>{
+      if(i===0) return;
+      const text = row.textContent.toLowerCase();
+      row.style.display = text.includes(term) ? '' : 'none';
+    });
+  }
+
+  function renderStats() {
+    const statsDiv = document.getElementById('stats');
+    statsDiv.innerHTML = `
+      <p>عدد الطلاب: ${students.length}</p>
+      <p>ناجحين: ${students.filter(s=>s.result==='ناجح').length}</p>
+      <p>راسبين: ${students.filter(s=>s.result==='راسب').length}</p>
+    `;
+  }
+
+  function downloadPDF() {
+    const doc = new jsPDF();
+    doc.text("إحصائيات الطلاب", 10, 10);
+    let y = 20;
+    students.forEach((s,i)=>{
+      doc.text(`${i+1}) ${s.name} - ${s.level} - ${s.subject} - ${s.score} - ${s.result}`, 10, y);
+      y+=10;
+    });
+    doc.save("students.pdf");
+  }
+</script>
+
+</body>
+      </html>
